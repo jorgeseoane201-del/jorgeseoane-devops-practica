@@ -83,7 +83,13 @@ class TiendaService:
             if usuario.email == email:
                 return usuario
         return None
-
+    # Devuelve el usuario con ese email o None si no existe
+    def buscar_por_email(self, email: str) -> Usuario | None:
+        """Busca un usuario por su email."""
+        for usuario in self.usuarios.values():
+            if usuario.email == email:
+                return usuario
+        return None
 
     # ---------- PRODUCTOS ----------
 

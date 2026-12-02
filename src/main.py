@@ -3,14 +3,13 @@ Antes de nada debemos instalar fastapi uvicorn, después debemos abrir la termin
 el siguiente comando: py -m uvicorn main:app --reload 
 """
 
-from fastapi import FastAPI, HTTPException, status
-from fastapi.responses import RedirectResponse
 import os
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends
-from fastapi.security import OAuth2PasswordRequestForm
-from jose import jwt
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import RedirectResponse
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from jose import JWTError, jwt
 
 from Services.Tienda_service import (
     TiendaService,
@@ -21,9 +20,9 @@ from Services.Tienda_service import (
 from schemas import (
     UsuarioCreate, UsuarioRead,
     ProductoCreate, ProductoRead,
-    PedidoCreate, PedidoRead, Token,
+    PedidoCreate, PedidoRead,
+    Token,
 )
-
 app = FastAPI(title="Tienda Online")
 
 # Creamos la tienda una sola vez y la usan todos los endpoints.
@@ -33,6 +32,29 @@ tienda = TiendaService()
 SECRET_KEY = os.getenv("SECRET_KEY", "clave-solo-para-desarrollo")
 ALGORITHM = "HS256"
 MINUTOS_TOKEN = 30
+
+# Indica a FastAPI que el token se consigue en /token (activa el botón Authorize de /docs)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+
+
+# Lee el token de la petición, lo valida y devuelve el usuario que ha iniciado sesión
+def get_current_user(token: str = Depends(oauth2_scheme)):
+    error_credenciales = HTTPException(
+        status_code=401,
+        detail="Token inválido o caducado",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        datos = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = datos.get("sub")
+    except JWTError:
+        raise error_credenciales
+    if email is None:
+        raise error_credenciales
+    usuario = tienda.buscar_por_email(email)
+    if usuario is None:
+        raise error_credenciales
+    return usuario
 
 
 # Al abrir http://127.0.0.1:8000/ nos lleva directamente a la documentación
@@ -82,7 +104,7 @@ def leer_usuario(usuario_id: int):
 
 # Crea un producto en la tienda
 @app.post("/productos", response_model=ProductoRead, status_code=status.HTTP_201_CREATED)
-def create_producto(producto: ProductoCreate):
+def create_producto(producto: ProductoCreate, usuario_actual = Depends(get_current_user)):
     nuevo = tienda.crear_producto(
         producto.tipo, producto.nombre, producto.precio, producto.stock,
         meses_garantia=producto.meses_garantia, talla=producto.talla, color=producto.color,
@@ -108,7 +130,7 @@ def read_producto(producto_id: int):
 
 # Eliminar un producto por su ID
 @app.delete("/productos/{producto_id}")
-def delete_producto(producto_id: int):
+def delete_producto(producto_id: int, usuario_actual = Depends(get_current_user)):
     try:
         tienda.eliminar_producto(producto_id)
     except NoEncontradoError:
@@ -118,7 +140,7 @@ def delete_producto(producto_id: int):
 
 # Crear un pedido
 @app.post("/pedidos", response_model=PedidoRead, status_code=status.HTTP_201_CREATED)
-def create_pedido(pedido: PedidoCreate):
+def create_pedido(pedido: PedidoCreate, usuario_actual = Depends(get_current_user)):
     lineas = [(item.producto_id, item.cantidad) for item in pedido.items]
     try:
         nuevo = tienda.realizar_pedido(pedido.cliente_id, lineas)
