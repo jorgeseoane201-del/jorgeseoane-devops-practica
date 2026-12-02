@@ -9,6 +9,10 @@ Permite gestionar usuarios, productos y pedidos: registrar usuarios, crear,
 consultar y eliminar productos, realizar pedidos comprobando el stock y
 consultar el historial de pedidos de cada cliente.
 
+Incluye autenticación con tokens JWT: los usuarios se registran con contraseña
+(guardada cifrada con bcrypt), inician sesión para obtener un token y lo usan
+para acceder a los endpoints protegidos.
+
 ## Estructura del proyecto
 
 ```
@@ -20,7 +24,7 @@ consultar el historial de pedidos de cada cliente.
 │   └── Services/
 │       └── Tienda_service.py   # Lógica de la tienda (TiendaService)
 ├── requirements.txt            # Dependencias con versiones fijadas
-├── dockerfile                  # Definición de la imagen Docker
+├── Dockerfile                  # Definición de la imagen Docker
 └── .dockerignore               # Ficheros excluidos de la imagen
 ```
 
@@ -69,6 +73,13 @@ docker rm tienda-online
 | Variable | Valor por defecto | Descripción |
 |----------|-------------------|-------------|
 | `PORT`   | `8000`            | Puerto en el que escucha la API dentro del contenedor |
+| `SECRET_KEY` | Clave solo para desarrollo | Clave con la que se firman los tokens JWT. En producción debe definirse siempre |
+
+Ejemplo pasando la clave secreta al contenedor:
+
+```bash
+docker run -d --name tienda-online -p 8000:8000 -e SECRET_KEY=una_clave_larga_y_secreta tienda-online:1.0
+```
 
 ### Salida esperada y pruebas
 
@@ -85,22 +96,28 @@ Después se puede probar la API:
 
 - Abrir http://localhost:8000/docs para ver y probar todos los endpoints desde el navegador.
 - `GET http://localhost:8000/productos` devuelve `[]` al arrancar.
-- Crear un producto:
+- Crear un cliente (con contraseña):
 
 ```bash
-curl -X POST http://localhost:8000/productos -H "Content-Type: application/json" -d "{\"tipo\": \"electronico\", \"nombre\": \"Television\", \"precio\": 659.99, \"stock\": 10, \"meses_garantia\": 24}"
+curl -X POST http://localhost:8000/usuarios -H "Content-Type: application/json" -d "{\"nombre\": \"Jorge\", \"email\": \"jorge@correo.com\", \"tipo\": \"cliente\", \"dir_postal\": \"C/ Ejemplo 1\", \"password\": \"1234\"}"
 ```
 
-- Crear un cliente:
+- Iniciar sesión para obtener el token (devuelve `access_token`):
 
 ```bash
-curl -X POST http://localhost:8000/usuarios -H "Content-Type: application/json" -d "{\"nombre\": \"Jorge\", \"email\": \"jorge@correo.com\", \"tipo\": \"cliente\", \"dir_postal\": \"C/ Ejemplo 1\"}"
+curl -X POST http://localhost:8000/token -d "username=jorge@correo.com&password=1234"
+```
+
+- Crear un producto, enviando el token (sustituye `TOKEN` por el `access_token` anterior):
+
+```bash
+curl -X POST http://localhost:8000/productos -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d "{\"tipo\": \"electronico\", \"nombre\": \"Television\", \"precio\": 659.99, \"stock\": 10, \"meses_garantia\": 24}"
 ```
 
 - Crear un pedido con los `id` devueltos en las peticiones anteriores:
 
 ```bash
-curl -X POST http://localhost:8000/pedidos -H "Content-Type: application/json" -d "{\"cliente_id\": ID_CLIENTE, \"items\": [{\"producto_id\": ID_PRODUCTO, \"cantidad\": 2}]}"
+curl -X POST http://localhost:8000/pedidos -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" -d "{\"cliente_id\": ID_CLIENTE, \"items\": [{\"producto_id\": ID_PRODUCTO, \"cantidad\": 2}]}"
 ```
 
 ### Descargar la imagen desde Docker Hub
@@ -119,3 +136,36 @@ docker login
 docker tag tienda-online:1.0 jorgeseogar/tienda-online:1.0
 docker push jorgeseogar/tienda-online:1.0
 ```
+
+## Autenticación (JWT)
+
+La API usa tokens JWT para proteger los endpoints que modifican datos.
+
+### Endpoints públicos y protegidos
+
+| Endpoint | Acceso |
+|----------|--------|
+| `POST /usuarios` | Público (registro) |
+| `POST /token` | Público (login) |
+| `GET /usuarios`, `GET /usuarios/{usuario_id}` | Público |
+| `GET /productos`, `GET /productos/{producto_id}` | Público |
+| `GET /usuarios/{cliente_id}/pedidos` | Público |
+| `POST /productos` | 🔒 Requiere token |
+| `DELETE /productos/{producto_id}` | 🔒 Requiere token |
+| `POST /pedidos` | 🔒 Requiere token |
+
+### Cómo usarla
+
+1. Registrar un usuario con `POST /usuarios`, incluyendo `password` (mínimo 4 caracteres).
+   Si ya existe un usuario con ese email, devuelve `400`.
+2. Obtener un token con `POST /token`, enviando el email como `username` y la contraseña.
+   Devuelve `{"access_token": "...", "token_type": "bearer"}`. Si los datos son incorrectos, devuelve `401`.
+3. En `/docs`, pulsar **Authorize** e introducir el email y la contraseña: Swagger obtiene el token
+   y lo envía automáticamente en los endpoints protegidos.
+4. Los endpoints protegidos responden `401` si no se envía token o si es inválido o ha caducado.
+
+### Seguridad
+
+- Las contraseñas nunca se guardan en texto plano: se cifran con **bcrypt** y nunca se devuelven en las respuestas.
+- Los tokens se firman con el algoritmo **HS256** y caducan a los **30 minutos**.
+- La clave de firma se lee de la variable de entorno `SECRET_KEY`, para no dejar secretos en el código.
