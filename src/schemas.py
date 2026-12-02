@@ -153,3 +153,9 @@ class PedidoRead(BaseModel):
             total=round(pedido.calcular_total(), 2),
             items=items,
         )
+# ---------- AUTENTICACIÓN ----------
+
+# Respuesta del login: el token y su tipo
+class Token(BaseModel):
+    access_token: str
+    token_type: str

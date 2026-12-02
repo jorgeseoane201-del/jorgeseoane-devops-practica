@@ -5,6 +5,12 @@ el siguiente comando: py -m uvicorn main:app --reload
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import RedirectResponse
+import os
+from datetime import datetime, timedelta, timezone
+
+from fastapi import Depends
+from fastapi.security import OAuth2PasswordRequestForm
+from jose import jwt
 
 from Services.Tienda_service import (
     TiendaService,
@@ -15,7 +21,7 @@ from Services.Tienda_service import (
 from schemas import (
     UsuarioCreate, UsuarioRead,
     ProductoCreate, ProductoRead,
-    PedidoCreate, PedidoRead,
+    PedidoCreate, PedidoRead, Token,
 )
 
 app = FastAPI(title="Tienda Online")
@@ -23,13 +29,30 @@ app = FastAPI(title="Tienda Online")
 # Creamos la tienda una sola vez y la usan todos los endpoints.
 tienda = TiendaService()
 
+# Configuración de los tokens JWT. La clave secreta se lee de una variable de entorno
+SECRET_KEY = os.getenv("SECRET_KEY", "clave-solo-para-desarrollo")
+ALGORITHM = "HS256"
+MINUTOS_TOKEN = 30
+
 
 # Al abrir http://127.0.0.1:8000/ nos lleva directamente a la documentación
 @app.get("/", include_in_schema=False)
 def inicio():
     return RedirectResponse(url="/docs")
 
-
+# Login: recibe email y contraseña y devuelve un token JWT
+@app.post("/token", response_model=Token)
+def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    usuario = tienda.autenticar(form_data.username, form_data.password)
+    if usuario is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Email o contraseña incorrectos",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    caducidad = datetime.now(timezone.utc) + timedelta(minutes=MINUTOS_TOKEN)
+    token = jwt.encode({"sub": usuario.email, "exp": caducidad}, SECRET_KEY, algorithm=ALGORITHM)
+    return {"access_token": token, "token_type": "bearer"}
 
 # Creamos un nuevo usuario
 @app.post("/usuarios", response_model=UsuarioRead, status_code=status.HTTP_201_CREATED)

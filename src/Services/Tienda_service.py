@@ -71,6 +71,19 @@ class TiendaService:
         """Devuelve todos los usuarios registrados."""
         return list(self.usuarios.values())
 
+    # Comprueba email y contraseña. Devuelve el usuario si son correctos o None si no
+    def autenticar(self, email: str, password: str) -> Usuario | None:
+        """Devuelve el usuario si el email y la contraseña coinciden, o None."""
+        hash_guardado = self.contrasenas.get(email)
+        if hash_guardado is None:
+            return None
+        if not bcrypt.checkpw(password.encode(), hash_guardado):
+            return None
+        for usuario in self.usuarios.values():
+            if usuario.email == email:
+                return usuario
+        return None
+
 
     # ---------- PRODUCTOS ----------
 
