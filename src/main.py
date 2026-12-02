@@ -35,7 +35,7 @@ def inicio():
 @app.post("/usuarios", response_model=UsuarioRead, status_code=status.HTTP_201_CREATED)
 def nuevo_usuario(usuario: UsuarioCreate):
     try:
-        nuevo = tienda.registrar_usuario(usuario.tipo, usuario.nombre, usuario.email, usuario.dir_postal)
+        nuevo = tienda.registrar_usuario(usuario.tipo, usuario.nombre, usuario.email, usuario.password, usuario.dir_postal)
     except OperacionNoValidaError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return UsuarioRead.desde_modelo(nuevo)

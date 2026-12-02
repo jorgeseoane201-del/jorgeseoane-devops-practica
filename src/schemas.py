@@ -18,6 +18,7 @@ class UsuarioCreate(BaseModel):
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", examples=["jorge@correo.com"])
     tipo: Literal["cliente", "administrador"]
     dir_postal: str | None = Field(default=None, examples=["C/ Luciano Yordi de Carricarte"])
+    password: str = Field(min_length=4, examples=["1234"])
 
     # Un cliente tiene que tener dirección postal; un administrador no la necesita
     @model_validator(mode="after")

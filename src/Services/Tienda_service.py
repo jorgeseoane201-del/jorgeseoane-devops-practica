@@ -1,5 +1,6 @@
 # Importamos las clases del modelo que usa el servicio
 import random
+import bcrypt
 
 from Models.Producto import Producto, ProductoElectronico, ProductoRopa
 from Models.Usuario import Usuario, Cliente, Administrador
@@ -27,6 +28,7 @@ class TiendaService:
         self.usuarios = {}      # {identificador: usuario}
         self.productos = {}     # {identificador: producto}
         self.pedidos = []
+        self.contrasenas = {}   # {email: contraseña hasheada}
 
 
     # Cambia el id del objeto si ya está ocupado, para que dos objetos nunca compartan id
@@ -40,9 +42,11 @@ class TiendaService:
 
     # Registra un cliente o un administrador según el tipo indicado
     # dir_postal es opcional (None por defecto) porque el administrador no la necesita
-    def registrar_usuario(self, tipo: str, name: str, email: str, dir_postal: str | None = None) -> Usuario:
-        """Crea y guarda un usuario del tipo indicado."""
+    def registrar_usuario(self, tipo: str, name: str, email: str, password: str, dir_postal: str | None = None) -> Usuario:
         if tipo == "cliente":
+                  # No puede haber dos usuarios con el mismo email
+            if email in self.contrasenas:
+                raise OperacionNoValidaError(f"Ya existe un usuario con el email {email}")
             if not dir_postal:
                 raise OperacionNoValidaError("Un cliente necesita dirección postal")
             usuario = Cliente(name, email, dir_postal)
@@ -53,6 +57,8 @@ class TiendaService:
 
         self._asegurar_id_unico(usuario, self.usuarios)
         self.usuarios[usuario.identificador] = usuario
+        # Guardamos la contraseña cifrada con bcrypt, nunca en texto plano
+        self.contrasenas[email] = bcrypt.hashpw(password.encode(), bcrypt.gensalt())
         return usuario
 
     def obtener_usuario(self, id_usuario: int) -> Usuario:
